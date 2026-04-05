@@ -1,0 +1,11 @@
+# macOS
+.DS_Store
+
+# Databricks auto-generated files
+.databricks/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.env

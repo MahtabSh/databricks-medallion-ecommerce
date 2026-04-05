@@ -1,0 +1,28 @@
+resources:
+  jobs:
+    dimension_processing:
+      name: dimension_processing
+      schedule:
+        quartz_cron_expression: 38 59 23 * * ?
+        timezone_id: Europe/Berlin
+        pause_status: PAUSED
+      tasks:
+        - task_key: dim_bronze_processing
+          notebook_task:
+            notebook_path: /Workspace/Users/mahtabshahsavan88@gmail.com/project_ecommerce/2_medallion_processing_dim/1_dim_bronze
+            source: WORKSPACE
+        - task_key: dim_silver_processing
+          depends_on:
+            - task_key: dim_bronze_processing
+          notebook_task:
+            notebook_path: /Workspace/Users/mahtabshahsavan88@gmail.com/project_ecommerce/2_medallion_processing_dim/1_dim_silver
+            source: WORKSPACE
+        - task_key: dim_gold_processing
+          depends_on:
+            - task_key: dim_silver_processing
+          notebook_task:
+            notebook_path: /Workspace/Users/mahtabshahsavan88@gmail.com/project_ecommerce/2_medallion_processing_dim/1_dim_gold
+            source: WORKSPACE
+      queue:
+        enabled: true
+      performance_target: PERFORMANCE_OPTIMIZED

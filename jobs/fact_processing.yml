@@ -1,0 +1,28 @@
+resources:
+  jobs:
+    fact_processing:
+      name: fact_processing
+      schedule:
+        quartz_cron_expression: 13 59 23 * * ?
+        timezone_id: Europe/Berlin
+        pause_status: PAUSED
+      tasks:
+        - task_key: fact_bronze_processing
+          notebook_task:
+            notebook_path: /Workspace/Users/mahtabshahsavan88@gmail.com/project_ecommerce/3_medallion_processing_fact/1_fact_bronze
+            source: WORKSPACE
+        - task_key: fact_silver_processing
+          depends_on:
+            - task_key: fact_bronze_processing
+          notebook_task:
+            notebook_path: /Workspace/Users/mahtabshahsavan88@gmail.com/project_ecommerce/3_medallion_processing_fact/2_fact_silver
+            source: WORKSPACE
+        - task_key: fact_gold_processing
+          depends_on:
+            - task_key: fact_silver_processing
+          notebook_task:
+            notebook_path: /Workspace/Users/mahtabshahsavan88@gmail.com/project_ecommerce/3_medallion_processing_fact/3_fact_gold
+            source: WORKSPACE
+      queue:
+        enabled: true
+      performance_target: PERFORMANCE_OPTIMIZED

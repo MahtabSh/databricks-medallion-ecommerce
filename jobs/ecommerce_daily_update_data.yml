@@ -1,0 +1,19 @@
+resources:
+  jobs:
+    ecommerce_daily_update_data:
+      name: ecommerce_daily_update_data
+      schedule:
+        quartz_cron_expression: 5 59 23 * * ?
+        timezone_id: Europe/Berlin
+        pause_status: PAUSED
+      tasks:
+        - task_key: dim_processing
+          run_job_task:
+            job_id: 895573405874529
+        - task_key: fact_processing
+          depends_on:
+            - task_key: dim_processing
+          run_job_task:
+            job_id: 212432806447436
+      queue:
+        enabled: true
