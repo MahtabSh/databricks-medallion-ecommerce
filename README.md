@@ -47,31 +47,33 @@ Raw CSV Files (Unity Catalog Volumes)
 
 ```
 .
-├── data/
-│   ├── brands/             # Static dimension CSV
-│   ├── category/           # Static dimension CSV
-│   ├── customers/          # Static dimension CSV
-│   ├── date/               # Static dimension CSV
-│   ├── products/           # Static dimension CSV
-│   └── order_items/
-│       └── landing/        # Daily fact CSVs (order_items_YYYY-MM-DD.csv)
+├── resources/
+│   └── data/               # Local sample/source data
+│       ├── brands/         # Static dimension CSV
+│       ├── category/       # Static dimension CSV
+│       ├── customers/      # Static dimension CSV
+│       ├── date/           # Static dimension CSV
+│       ├── products/       # Static dimension CSV
+│       └── order_items/
+│           └── landing/    # Daily fact CSVs (order_items_YYYY-MM-DD.csv)
 │
-├── notebooks/
-│   ├── 1_setup/
-│   │   └── setup.py                          # Creates catalog + 3 schemas (run once)
-│   ├── 2_medallion_processing_dim/
-│   │   ├── 1_dim_bronze.py                   # Ingest all dimension tables
-│   │   ├── 1_dim_silver.py                   # Clean & validate dimension tables
-│   │   └── 1_dim_gold.py                     # Enrich & denormalize to Gold
-│   └── 3_medallion_processing_fact/
-│       ├── 1_fact_bronze.py                  # Ingest daily order_items files
-│       ├── 2_fact_silver.py                  # Clean & type-cast order_items
-│       └── 3_fact_gold.py                    # Derive business metrics + FX conversion
-│
-└── jobs/
-    ├── dim_processing.yml                    # Databricks job: Bronze→Silver→Gold for dims
-    ├── fact_processing.yml                   # Databricks job: Bronze→Silver→Gold for facts
-    └── ecommerce_daily_update_data.yml       # Orchestrator job: runs dim then fact daily
+├── src/
+│   ├── notebooks/                            # Databricks entry points and table I/O
+│   │   ├── setup/create_catalog.py
+│   │   ├── dimensions/{bronze,silver,gold}.py
+│   │   └── facts/{bronze,silver,gold}.py
+│   ├── transformations/                      # Reusable, locally testable PySpark rules
+│   │   ├── silver.py
+│   │   └── gold.py
+│   └── jobs/                                 # Databricks Asset Bundle job resources
+│       ├── dim_processing.yml
+│       ├── fact_processing.yml
+│       └── ecommerce_daily_update_data.yml
+├── tests/
+│   ├── unit/                                 # Individual transformation rules
+│   └── integration/                          # Bronze-shaped input through Gold output
+├── databricks.yml                            # Asset Bundle root configuration
+└── pyproject.toml                            # Package and pytest configuration
 ```
 
 ---
@@ -144,18 +146,28 @@ ecommerce_daily_update_data  (orchestrator)
 
 ### Prerequisites
 - Databricks workspace with Unity Catalog enabled
-- A `ecommerce` catalog created (or run `notebooks/1_setup/setup.py`)
+- An `ecommerce` catalog created (or run `src/notebooks/setup/create_catalog.py`)
 - Source CSV files uploaded to `/Volumes/ecommerce/source_data/raw/`
 
 ### Steps
 
-1. **One-time setup** — Run `notebooks/1_setup/setup.py` to create the catalog and schemas.
-2. **Deploy jobs** — Use the Databricks CLI with the Asset Bundle YAMLs in `jobs/`:
+1. **Install local development dependencies**:
    ```bash
+   python -m pip install -e ".[dev]"
+   ```
+2. **Run tests**:
+   ```bash
+   pytest
+   pytest -m "not integration"  # unit tests only
+   ```
+3. **One-time setup** — Run `src/notebooks/setup/create_catalog.py` to create the catalog and schemas.
+4. **Deploy jobs** — Validate and deploy the Databricks Asset Bundle:
+   ```bash
+   databricks bundle validate
    databricks bundle deploy
    ```
-3. **Run manually** — Trigger `ecommerce_daily_update_data` from the Databricks Jobs UI,  
+5. **Run manually** — Trigger `ecommerce_daily_update_data` from the Databricks Jobs UI,
    or run each notebook in order:
    - `1_dim_bronze` → `1_dim_silver` → `1_dim_gold`
    - `1_fact_bronze` → `2_fact_silver` → `3_fact_gold`
-4. **Scheduled run** — The orchestrator job runs automatically at 23:59 CET every day.
+6. **Scheduled run** — The orchestrator job runs automatically at 23:59 Europe/Berlin every day.

@@ -1,6 +1,6 @@
 # Databricks notebook source
 # MAGIC %md
-# MAGIC ## Silver To Gold
+# MAGIC ## Dimensions: Silver to Gold
 # MAGIC Enriches and denormalizes dimension tables into business-ready Gold tables:
 # MAGIC - `gld_dim_products`: products joined with brand and category names
 # MAGIC - `gld_dim_customers`: customers enriched with a geographic region label
@@ -9,7 +9,13 @@
 # COMMAND ----------
 
 import pyspark.sql.functions as F
-from pyspark.sql.types import StringType, IntegerType, DateType, TimestampType, FloatType
+from pyspark.sql.types import (
+    StringType,
+    IntegerType,
+    DateType,
+    TimestampType,
+    FloatType,
+)
 from pyspark.sql import Row
 
 # COMMAND ----------
@@ -113,28 +119,42 @@ display(spark.sql("select * from v_category limit 5"))
 # Static region mapping: maps each (country, state) pair to a geographic region label.
 # This enrichment is used downstream for regional sales analysis in the Gold fact table.
 india_region = {
-    "MH": "West", "GJ": "West", "RJ": "West",
-    "KA": "South", "TN": "South", "TS": "South", "AP": "South", "KL": "South",
-    "UP": "North", "WB": "North", "DL": "North"
+    "MH": "West",
+    "GJ": "West",
+    "RJ": "West",
+    "KA": "South",
+    "TN": "South",
+    "TS": "South",
+    "AP": "South",
+    "KL": "South",
+    "UP": "North",
+    "WB": "North",
+    "DL": "North",
 }
-australia_region = {
-    "VIC": "SouthEast", "WA": "West", "NSW": "East", "QLD": "NorthEast"
-}
+australia_region = {"VIC": "SouthEast", "WA": "West", "NSW": "East", "QLD": "NorthEast"}
 uk_region = {
-    "ENG": "England", "WLS": "Wales", "NIR": "Northern Ireland", "SCT": "Scotland"
+    "ENG": "England",
+    "WLS": "Wales",
+    "NIR": "Northern Ireland",
+    "SCT": "Scotland",
 }
 us_region = {
-    "MA": "NorthEast", "FL": "South", "NJ": "NorthEast", "CA": "West",
-    "NY": "NorthEast", "TX": "South"
+    "MA": "NorthEast",
+    "FL": "South",
+    "NJ": "NorthEast",
+    "CA": "West",
+    "NY": "NorthEast",
+    "TX": "South",
 }
-uae_region = {
-    "AUH": "Abu Dhabi", "DU": "Dubai", "SHJ": "Sharjah"
-}
-singapore_region = {
-    "SG": "Singapore"
-}
+uae_region = {"AUH": "Abu Dhabi", "DU": "Dubai", "SHJ": "Sharjah"}
+singapore_region = {"SG": "Singapore"}
 canada_region = {
-    "BC": "West", "AB": "West", "ON": "East", "QC": "East", "NS": "East", "IL": "Other"
+    "BC": "West",
+    "AB": "West",
+    "ON": "East",
+    "QC": "East",
+    "NS": "East",
+    "IL": "Other",
 }
 
 # Combine all country mappings into a single master dictionary
@@ -145,7 +165,7 @@ country_state_map = {
     "United States": us_region,
     "United Arab Emirates": uae_region,
     "Singapore": singapore_region,
-    "Canada": canada_region
+    "Canada": canada_region,
 }
 
 
@@ -171,16 +191,17 @@ display(customer_df_silver.limit(5))
 # COMMAND ----------
 
 # Left join keeps all customers; fillna ensures customers in unmapped states get region='Other'
-customer_df_gold = customer_df_silver.join(df_region_mapping, on=["country", "state"], how="left")
-customer_df_gold = customer_df_gold.fillna({'region': 'Other'})
+customer_df_gold = customer_df_silver.join(
+    df_region_mapping, on=["country", "state"], how="left"
+)
+customer_df_gold = customer_df_gold.fillna({"region": "Other"})
 display(customer_df_gold.limit(5))
 
 # COMMAND ----------
 
-customer_df_gold.write.format("delta")\
-    .mode("overwrite")\
-    .option("mergeSchema", "true")\
-    .saveAsTable(f"{catalog_name}.gold.gld_dim_customers")
+customer_df_gold.write.format("delta").mode("overwrite").option(
+    "mergeSchema", "true"
+).saveAsTable(f"{catalog_name}.gold.gld_dim_customers")
 
 # COMMAND ----------
 
@@ -197,10 +218,13 @@ display(date_df_silver.limit(5))
 
 # date_id is an integer surrogate key in YYYYMMDD format (e.g. 20250801).
 # Storing it as INT is more efficient for joins with the fact table than comparing DateType columns.
-date_df_gold = date_df_silver.withColumn("date_id",F.date_format("date", "yyyyMMdd").cast("int"))
+date_df_gold = date_df_silver.withColumn(
+    "date_id", F.date_format("date", "yyyyMMdd").cast("int")
+)
 date_df_gold = date_df_gold.withColumn("month_name", F.date_format("date", "MMMM"))
-date_df_gold = date_df_gold.withColumn("is_weekend",
-                                       F.when(F.col("day_name").isin(["Saturday", "Sunday"]), 1).otherwise(0))
+date_df_gold = date_df_gold.withColumn(
+    "is_weekend", F.when(F.col("day_name").isin(["Saturday", "Sunday"]), 1).otherwise(0)
+)
 
 # COMMAND ----------
 
@@ -210,12 +234,22 @@ date_df_gold.printSchema()
 # COMMAND ----------
 
 # Reorder columns to a logical presentation: keys first, then time hierarchy, then flags
-desired_columns_order = ["date_id", "date", "year", "month_name", "day_name", "is_weekend", "quarter", "week", "ingested_at", "_source_file"]
+desired_columns_order = [
+    "date_id",
+    "date",
+    "year",
+    "month_name",
+    "day_name",
+    "is_weekend",
+    "quarter",
+    "week",
+    "ingested_at",
+    "_source_file",
+]
 date_df_gold = date_df_gold.select(desired_columns_order)
-date_df_gold.write.format("delta")\
-    .mode("overwrite")\
-    .option("mergeSchema", "true")\
-    .saveAsTable(f"{catalog_name}.gold.gld_dim_date")
+date_df_gold.write.format("delta").mode("overwrite").option(
+    "mergeSchema", "true"
+).saveAsTable(f"{catalog_name}.gold.gld_dim_date")
 
 
 # COMMAND ----------

@@ -9,11 +9,11 @@ resources:
       tasks:
         - task_key: dim_processing
           run_job_task:
-            job_id: 895573405874529
+            job_id: ${resources.jobs.dimension_processing.id}
         - task_key: fact_processing
           depends_on:
             - task_key: dim_processing
           run_job_task:
-            job_id: 212432806447436
+            job_id: ${resources.jobs.fact_processing.id}
       queue:
         enabled: true

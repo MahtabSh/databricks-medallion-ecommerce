@@ -9,20 +9,17 @@ resources:
       tasks:
         - task_key: fact_bronze_processing
           notebook_task:
-            notebook_path: /Workspace/Users/mahtabshahsavan88@gmail.com/project_ecommerce/3_medallion_processing_fact/1_fact_bronze
-            source: WORKSPACE
+            notebook_path: ../notebooks/facts/bronze.py
         - task_key: fact_silver_processing
           depends_on:
             - task_key: fact_bronze_processing
           notebook_task:
-            notebook_path: /Workspace/Users/mahtabshahsavan88@gmail.com/project_ecommerce/3_medallion_processing_fact/2_fact_silver
-            source: WORKSPACE
+            notebook_path: ../notebooks/facts/silver.py
         - task_key: fact_gold_processing
           depends_on:
             - task_key: fact_silver_processing
           notebook_task:
-            notebook_path: /Workspace/Users/mahtabshahsavan88@gmail.com/project_ecommerce/3_medallion_processing_fact/3_fact_gold
-            source: WORKSPACE
+            notebook_path: ../notebooks/facts/gold.py
       queue:
         enabled: true
       performance_target: PERFORMANCE_OPTIMIZED

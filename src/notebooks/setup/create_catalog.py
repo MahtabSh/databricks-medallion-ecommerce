@@ -1,5 +1,5 @@
 # Databricks notebook source
-# One-time setup: creates the Unity Catalog catalog and the three medallion schemas.
+# Purpose: one-time creation of the Unity Catalog catalog and medallion schemas.
 # Run this notebook once before executing any Bronze/Silver/Gold pipelines.
 
 # MAGIC %sql

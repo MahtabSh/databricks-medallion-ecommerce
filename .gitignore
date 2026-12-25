@@ -5,7 +5,12 @@
 .databricks/
 
 # Python
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
 __pycache__/
 *.pyc
 *.pyo
+*.egg-info/
 .env
