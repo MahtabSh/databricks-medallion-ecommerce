@@ -171,3 +171,57 @@ ecommerce_daily_update_data  (orchestrator)
    - `1_dim_bronze` → `1_dim_silver` → `1_dim_gold`
    - `1_fact_bronze` → `2_fact_silver` → `3_fact_gold`
 6. **Scheduled run** — The orchestrator job runs automatically at 23:59 Europe/Berlin every day.
+
+---
+
+## Automated Testing and Code Quality
+
+The Silver and Gold transformation modules under `src/transformations/` contain
+reusable PySpark business rules. Databricks notebooks handle table I/O separately,
+so transformation tests run locally using synthetic data without a cloud workspace.
+
+### Local setup
+
+Use Python 3.10+ and a Java version compatible with your chosen PySpark version.
+Java 17 is a practical baseline for PySpark 3.5/4.x where supported. The package
+currently allows PySpark 3.5 through 4.x; choose and record a tested version
+appropriate for your runtime before using it in CI.
+
+From the repository root:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
+```
+
+### Run the checks
+
+```bash
+ruff check src/transformations tests
+ruff format --check src/transformations tests
+
+python -m pytest -m "not integration" -v
+python -m pytest -m integration -v
+python -m pytest --cov=src.transformations --cov-report=term-missing
+```
+
+Use `ruff check --fix src/transformations tests` and
+`ruff format src/transformations tests` locally to fix supported issues and format
+the source, then review the diff before committing.
+
+| Test scope | Coverage |
+| --- | --- |
+| Silver unit tests | Normalization, source anomalies, missing IDs, duplicate keys, invalid timestamps, empty input |
+| Gold unit tests | Gross, discount and net amounts; INR conversion, unknown currency, empty FX mapping and coupon flags |
+| Transformation integration | A synthetic Bronze-shaped order flows through Silver and Gold, checking business metrics |
+
+The current integration test exercises transformation composition, not Delta
+storage, Unity Catalog or Databricks job execution. The current financial rules
+use floating-point values, ceiling-based discount and INR calculations and
+static default FX rates; these are demo assumptions, not production accounting
+policies. Unsupported currencies yield a null INR amount. Conflicting records
+with the same normalized key still require a deterministic retention policy.
+
+GitHub Actions automation, environment-specific deployment and cloud smoke tests
+are future CI/CD milestones. Local tests do not require Azure credentials.

@@ -3,7 +3,6 @@
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
-
 FX_RATES_TO_INR = {
     "INR": 1.00,
     "AED": 24.18,
@@ -21,10 +20,10 @@ def build_fact_order_items(
     fx_rates: dict[str, float] | None = None,
 ) -> DataFrame:
     """Calculate Gold order metrics and convert net amounts to INR."""
-    rates = fx_rates or FX_RATES_TO_INR
+    rates = FX_RATES_TO_INR if fx_rates is None else fx_rates
     rates_df = spark.createDataFrame(
         [(currency, float(rate)) for currency, rate in rates.items()],
-        ["currency", "inr_rate"],
+        "currency string, inr_rate double",
     )
 
     enriched = (

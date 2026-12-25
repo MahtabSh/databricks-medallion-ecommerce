@@ -3,7 +3,6 @@
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 
-
 CATEGORY_CODE_CORRECTIONS = {
     "GROCERY": "GRCY",
     "BOOKS": "BKS",
@@ -73,15 +72,16 @@ def clean_dates(df: DataFrame) -> DataFrame:
 
 def clean_categories(df: DataFrame) -> DataFrame:
     """Deduplicate and normalize category codes."""
-    return df.dropDuplicates(["category_code"]).withColumn(
-        "category_code", F.upper(F.col("category_code"))
+    return df.withColumn("category_code", F.upper(F.trim(F.col("category_code")))).dropDuplicates(
+        ["category_code"]
     )
 
 
 def clean_order_items(df: DataFrame) -> DataFrame:
     """Normalize types and source-system anomalies in order line items."""
     return (
-        df.dropDuplicates(["order_id", "item_seq"])
+        df.withColumn("item_seq", F.col("item_seq").cast("int"))
+        .dropDuplicates(["order_id", "item_seq"])
         .withColumn(
             "quantity",
             F.when(F.lower(F.trim(F.col("quantity"))) == "two", F.lit(2)).otherwise(
@@ -120,6 +120,5 @@ def clean_order_items(df: DataFrame) -> DataFrame:
                 F.try_to_timestamp(F.col("order_ts"), F.lit("dd-MM-yyyy HH:mm")),
             ),
         )
-        .withColumn("item_seq", F.col("item_seq").cast("int"))
         .withColumn("processed_time", F.current_timestamp())
     )
