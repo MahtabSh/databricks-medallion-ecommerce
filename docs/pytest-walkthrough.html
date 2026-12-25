@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Testing the E-commerce Medallion Pipeline</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #fffcf6; --ink: #172f2c; --muted: #435751;
+      --accent: #006451; --line: #cddbd2; --panel: #eaf3ec;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-padding-top: 1rem; }
+    body { margin: 0; background: var(--paper); color: var(--ink);
+      font: 1rem/1.65 system-ui, sans-serif; }
+    header { background: #123b33; color: #fffdf6; padding: 3rem 0 2.5rem; }
+    .wrap { width: min(100% - 2rem, 52rem); margin-inline: auto; }
+    h1, h2 { font-family: Georgia, serif; line-height: 1.14; }
+    h1 { font-size: clamp(2.2rem, 6vw, 3.9rem); margin: .4rem 0 1rem; }
+    h2 { font-size: clamp(1.65rem, 4vw, 2.25rem); }
+    h3 { margin-bottom: .4rem; }
+    p { margin: .6rem 0 1rem; }
+    header p { max-width: 62ch; }
+    .eyebrow { font-size: .83rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+    nav { padding: .8rem 0; border-bottom: 1px solid var(--line); }
+    nav ul { display: flex; flex-wrap: wrap; gap: .35rem 1.25rem;
+      list-style: none; padding: 0; margin-block: 0; }
+    a { color: var(--accent); text-underline-offset: .18em; }
+    section { padding: 1rem 0 1.4rem; border-bottom: 1px solid var(--line); }
+    code { font: .9em ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+    pre { overflow: auto; background: #142a26; color: #f7fff8;
+      padding: 1rem; border-radius: .55rem; line-height: 1.55; }
+    pre code { overflow-wrap: normal; }
+    .table-wrap { overflow-x: auto; margin: 1rem 0; }
+    table { border-collapse: collapse; width: 100%; }
+    caption { text-align: left; font-weight: 650; margin-bottom: .4rem; }
+    th, td { padding: .6rem .75rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    th { background: var(--panel); }
+    .note, details { background: var(--panel); padding: .8rem 1rem; border-radius: .55rem; }
+    summary { cursor: pointer; font-weight: 650; }
+    footer { padding: 1.2rem 0 2rem; color: var(--muted); }
+    @media print {
+      header, pre { background: white; color: black; }
+      nav { display: none; }
+      pre { white-space: pre-wrap; border: 1px solid #bbb; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <p class="eyebrow">E-commerce medallion project</p>
+      <h1>From Databricks notebooks to pytest</h1>
+      <p>Follow one order line through the pipeline, see how pytest supplies a local Spark session, and use the existing tests as a template for your own.</p>
+    </div>
+  </header>
+  <nav aria-label="On this page">
+    <ul class="wrap">
+      <li><a href="#layout">Project layout</a></li>
+      <li><a href="#order">Order walkthrough</a></li>
+      <li><a href="#fixture">Spark fixture</a></li>
+      <li><a href="#tests">Test anatomy</a></li>
+      <li><a href="#run">Run and practice</a></li>
+    </ul>
+  </nav>
+  <main class="wrap">
+    <section id="layout">
+      <h2>Where the code lives</h2>
+      <div class="table-wrap">
+        <table>
+          <caption>Repository paths and their responsibilities</caption>
+          <thead><tr><th scope="col">Path</th><th scope="col">Purpose</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><a href="../src/notebooks/setup/create_catalog.py"><code>src/notebooks/setup/</code></a></th><td>One-time Unity Catalog and medallion schema creation.</td></tr>
+            <tr><th scope="row"><code>src/notebooks/dimensions/</code></th><td>Bronze, Silver, and Gold notebooks for reference data such as products, customers, and dates.</td></tr>
+            <tr><th scope="row"><a href="../src/notebooks/facts/silver.py"><code>src/notebooks/facts/</code></a></th><td>Bronze, Silver, and Gold notebooks for order line items.</td></tr>
+            <tr><th scope="row"><code>src/transformations/</code></th><td>Importable DataFrame functions for Silver cleaning and Gold fact metrics.</td></tr>
+            <tr><th scope="row"><code>tests/</code></th><td>Local Spark tests with a shared fixture in <a href="../tests/conftest.py"><code>conftest.py</code></a>.</td></tr>
+            <tr><th scope="row"><a href="../databricks.yml"><code>databricks.yml</code></a> and <code>src/jobs/</code></th><td>Bundle configuration and task dependencies. Jobs point to the reorganized notebooks using repository-relative paths.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The fact Silver notebook reads a Bronze table, calls <code>clean_order_items()</code>, and writes the result to a Silver Delta table. A test can call that same function with a tiny DataFrame created in memory. This gives you a quick way to check a business rule with the same code the notebook uses.</p>
+    </section>
+
+    <section id="order">
+      <h2>Follow order O1 through the pipeline</h2>
+      <p>This is the row used in the integration test. The test starts with Bronze-shaped input, so fields such as quantity and price are strings, as they are after Bronze ingestion.</p>
+      <ol>
+        <li><strong>Bronze-shaped input.</strong> Quantity <code>"2"</code>, unit price <code>"$10.00"</code>, discount <code>"10%"</code>, tax <code>"$1.00"</code>, channel <code>"app"</code>, and coupon <code>"SAVE10"</code>.</li>
+        <li><strong>Silver cleaning.</strong> <code>clean_order_items()</code> casts the numeric fields, standardizes the channel to <code>Mobile</code>, parses the date and timestamp, and deduplicates by order ID and item sequence. The discount stays in percentage points, so <code>"10%"</code> becomes <code>10.0</code>.</li>
+        <li><strong>Gold metrics.</strong> <code>build_fact_order_items()</code> computes gross <code>2 × 10 = 20</code>, rounds the discount up with <code>ceil(20 × 10 / 100) = 2</code>, and computes net <code>20 − 2 + 1 = 19</code>. The test passes a fixed USD-to-INR rate of <code>2.0</code>, giving <code>38</code> INR. Gold also emits <code>date_id = 20250801</code> and <code>coupon_flag = 1</code>.</li>
+      </ol>
+      <p class="note"><strong>The tax bug.</strong> The old Silver notebook assigned coupon text to <code>tax_amount</code> before parsing it. The updated function cleans the original tax column directly. A unit test checks that <code>"$1.25"</code> becomes <code>1.25</code> even when <code>"No Coupon"</code> becomes null.</p>
+      <p>Read the source in <a href="../src/transformations/silver.py">Silver transformations</a> and <a href="../src/transformations/gold.py">Gold transformations</a>.</p>
+    </section>
+
+    <section id="fixture">
+      <h2>How pytest gives a test its Spark session</h2>
+      <p>A fixture is a named dependency that pytest prepares for a test. It discovers <code>spark</code> in <code>tests/conftest.py</code>. When a test declares <code>def test_something(spark):</code>, pytest supplies the fixture by matching that parameter name.</p>
+      <pre><code>@pytest.fixture(scope="session")
+def spark():
+    session = SparkSession.builder.master("local[2]").getOrCreate()
+    yield session
+    session.stop()</code></pre>
+      <p>This is a shortened version of the fixture. The first test that needs Spark starts it. <code>scope="session"</code> lets the suite reuse that session, <code>yield</code> hands it to the tests, and <code>stop()</code> runs during teardown. The actual fixture uses two local worker threads, two shuffle partitions, UTC, and a disabled Spark UI.</p>
+      <p>Before Spark starts, the test setup checks for a suitable Java installation. It can pick Java 17+ from <code>JAVA17_HOME</code> or common Homebrew paths when <code>JAVA_HOME</code> is older. This addresses the Java 11 default encountered with the project’s local PySpark 4 installation.</p>
+    </section>
+
+    <section id="tests">
+      <h2>How to read the tests</h2>
+      <p>Look for three steps in each test. <strong>Arrange</strong> a small input with <code>spark.createDataFrame()</code>. <strong>Act</strong> by calling the transformation and retrieving its output with <code>.first()</code> or <code>.collect()</code>. <strong>Assert</strong> the values or row count you expect. Retrieving the output makes Spark execute the transformation.</p>
+      <div class="table-wrap">
+        <table>
+          <caption>What the four tests check</caption>
+          <thead><tr><th scope="col">Suite</th><th scope="col">Coverage</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><a href="../tests/unit/test_silver.py">Silver unit tests</a></th><td>Product cleanup, date parsing and duplicate removal, and order-item cleanup including the tax fix. Each case exercises one transformation function using local Spark.</td></tr>
+            <tr><th scope="row"><a href="../tests/integration/test_pipeline.py">Fact integration test</a></th><td>Runs Silver and Gold together and checks the final IDs, channel, coupon flag, and amounts. Its scope is the DataFrame transformations. Databricks jobs, Unity Catalog, and Delta writes require workspace verification.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>In the products test, <code>pytest.approx(22.2)</code> allows a small floating-point difference when Spark casts <code>"22,2"</code> to a float.</p>
+    </section>
+
+    <section id="run">
+      <h2>Run it locally and try a change</h2>
+      <p>From the repository root, activate your existing virtual environment. Install the development dependencies once, then choose a test command. Local Spark uses Java and a localhost connection between Python and the JVM. Use Java 17 or newer with the PySpark 4 setup described here.</p>
+      <pre><code>source .venv/bin/activate
+python -m pip install -e ".[dev]"
+
+python -m pytest                               # All tests
+python -m pytest tests/unit                     # Unit tests
+python -m pytest -m integration                # Integration test
+python -m pytest tests/unit/test_silver.py -k tax_amount</code></pre>
+      <p><a href="../pyproject.toml"><code>pyproject.toml</code></a> declares the dependencies, points pytest at <code>tests/</code>, and registers the <code>integration</code> marker. The original verification run passed all four tests with local Spark.</p>
+      <p><strong>Practice.</strong> In the integration test, predict what would happen if the input tax changed from <code>"$1.00"</code> to <code>"$2.00"</code>. Update the input and the affected assertions, then run <code>python -m pytest -m integration</code>.</p>
+      <details>
+        <summary>Show the expected result</summary>
+        <p>Gross stays at <code>20</code> and discount stays at <code>2</code>. Net becomes <code>20 − 2 + 2 = 20</code>, and the fixed test exchange rate gives <code>40</code> INR. Update the <code>net_amount</code> and <code>net_amount_inr</code> assertions.</p>
+      </details>
+    </section>
+  </main>
+  <footer class="wrap"><a href="../README.md">Project README</a></footer>
+</body>
+</html>
