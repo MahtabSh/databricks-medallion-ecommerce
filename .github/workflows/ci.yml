@@ -48,5 +48,29 @@ jobs:
 
       - name: Run integration tests
         run: python -m pytest -m integration -v
-        
+
+      - name: Run tests with coverage
+        run: |
+          python -m pytest -v \
+            --junitxml=reports/test-results.xml \
+            --cov=src.transformations \
+            --cov-report=term-missing \
+            --cov-report=xml:reports/coverage.xml \
+            --cov-report=html:reports/coverage-html
+
+      - name: Generate test summary
+        if: always()
+        run: |
+          python scripts/generate_test_summary.py 
+          cat reports/test-summary.md >> "$GITHUB_STEP_SUMMARY"
+      
+      - name: Upload test reports
+        if : always()
+        uses: actions/upload-artifact@v4
+        with: 
+          name: test-reports
+          path: reports/
+          retention-days: 14
+
+
         
